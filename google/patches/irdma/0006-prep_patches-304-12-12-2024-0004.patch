@@ -1,0 +1,296 @@
+From 370c83260dc6cba89a1f9cbcc19ef6c9302eb7b7 Mon Sep 17 00:00:00 2001
+From: artzhu <artzhu@google.com>
+Date: Tue, 21 Jan 2025 12:11:02 -0500
+Subject: [PATCH 06/31] prep_patches: 304 (12-12-2024 0004)
+
+Change-Id: I18f30b3d6d206b27f5ac7dd85ea10994d6af8703
+---
+ drivers/net/ethernet/intel/idpf/idpf.h      |   3 +
+ drivers/net/ethernet/intel/idpf/idpf_idc.c  | 174 +++++++++++++++++++-
+ drivers/net/ethernet/intel/idpf/idpf_lib.c  |   2 +
+ drivers/net/ethernet/intel/idpf/virtchnl2.h |  13 +-
+ 4 files changed, 189 insertions(+), 3 deletions(-)
+
+diff --git a/drivers/net/ethernet/intel/idpf/idpf.h b/drivers/net/ethernet/intel/idpf/idpf.h
+index 23ac913d3bfe..5be1f01d6d41 100644
+--- a/drivers/net/ethernet/intel/idpf/idpf.h
++++ b/drivers/net/ethernet/intel/idpf/idpf.h
+@@ -390,6 +390,8 @@ struct idpf_vport {
+ 	u32 rxq_model;
+ 	struct idpf_rx_ptype_decoded rx_ptype_lkup[IDPF_RX_MAX_PTYPE];
+ 
++	struct idc_rdma_vport_dev_info *vdev_info;
++
+ 	struct idpf_adapter *adapter;
+ 	struct net_device *netdev;
+ 	DECLARE_BITMAP(flags, IDPF_VPORT_FLAGS_NBITS);
+@@ -995,5 +997,6 @@ int idpf_idc_init(struct idpf_adapter *adapter);
+ int idpf_idc_init_aux_core_dev(struct idpf_adapter *adapter,
+ 			       enum idc_function_type ftype);
+ void idpf_idc_deinit_core_aux_device(struct idc_rdma_core_dev_info *cdev_info);
++void idpf_idc_deinit_vport_aux_device(struct idc_rdma_vport_dev_info *vdev_info);
+ 
+ #endif /* !_IDPF_H_ */
+diff --git a/drivers/net/ethernet/intel/idpf/idpf_idc.c b/drivers/net/ethernet/intel/idpf/idpf_idc.c
+index 9eb0e0cfc61f..1f22868b8d75 100644
+--- a/drivers/net/ethernet/intel/idpf/idpf_idc.c
++++ b/drivers/net/ethernet/intel/idpf/idpf_idc.c
+@@ -28,6 +28,111 @@ int idpf_idc_init(struct idpf_adapter *adapter)
+ 	return err;
+ }
+ 
++/**
++ * idpf_vport_adev_release - function to be mapped to aux dev's release op
++ * @dev: pointer to device to free
++ */
++static void idpf_vport_adev_release(struct device *dev)
++{
++	struct idc_rdma_vport_auxiliary_dev *iadev;
++
++	iadev = container_of(dev, struct idc_rdma_vport_auxiliary_dev, adev.dev);
++	kfree(iadev);
++	iadev = NULL;
++}
++
++/* idpf_plug_vport_aux_dev - allocate and register a vport Auxiliary device
++ * @cdev_info: idc core device info pointer
++ * @vdev_info: idc vport device info pointer
++ */
++static int idpf_plug_vport_aux_dev(struct idc_rdma_core_dev_info *cdev_info,
++				   struct idc_rdma_vport_dev_info *vdev_info)
++{
++	struct idc_rdma_vport_auxiliary_dev *iadev;
++	char name[IDPF_IDC_MAX_ADEV_NAME_LEN];
++	struct auxiliary_device *adev;
++	int err;
++
++	iadev = (struct idc_rdma_vport_auxiliary_dev *)
++		kzalloc(sizeof(*iadev), GFP_KERNEL);
++	if (!iadev)
++		return -ENOMEM;
++
++	adev = &iadev->adev;
++	vdev_info->adev = &iadev->adev;
++	iadev->vdev_info = vdev_info;
++
++	adev->id = ida_alloc(&idpf_idc_ida, GFP_KERNEL);
++	if (adev->id < 0) {
++		pr_err("failed to allocate unique device ID for Auxiliary driver\n");
++		err = -ENOMEM;
++		goto err_ida_alloc;
++	}
++	adev->dev.release = idpf_vport_adev_release;
++	adev->dev.parent = &cdev_info->pdev->dev;
++	sprintf(name, "%04x.rdma.vdev", cdev_info->pdev->vendor);
++	adev->name = name;
++
++	err = auxiliary_device_init(adev);
++	if (err)
++		goto err_aux_dev_init;
++
++	err = auxiliary_device_add(adev);
++	if (err)
++		goto err_aux_dev_add;
++
++	return 0;
++
++err_aux_dev_add:
++	vdev_info->adev = NULL;
++	auxiliary_device_uninit(adev);
++err_aux_dev_init:
++	ida_free(&idpf_idc_ida, adev->id);
++err_ida_alloc:
++	kfree(iadev);
++
++	return err;
++}
++
++/**
++ * idpf_idc_init_aux_vport_dev - initialize vport Auxiliary Device(s)
++ * @vport: virtual port data struct
++ */
++static int idpf_idc_init_aux_vport_dev(struct idpf_vport *vport)
++{
++	struct idpf_adapter *adapter = vport->adapter;
++	struct idc_rdma_vport_dev_info *vdev_info;
++	struct idc_rdma_core_dev_info *cdev_info;
++	struct virtchnl2_create_vport *vport_msg;
++	int err;
++
++	vport_msg = (struct virtchnl2_create_vport *)
++				adapter->vport_params_recvd[vport->idx];
++
++	if (!(le16_to_cpu(vport_msg->vport_flags) & VIRTCHNL2_VPORT_ENABLE_RDMA))
++		return 0;
++
++	vport->vdev_info = (struct idc_rdma_vport_dev_info *)
++			kzalloc(sizeof(*vdev_info), GFP_KERNEL);
++	if (!vport->vdev_info)
++		return -ENOMEM;
++
++	cdev_info = vport->adapter->cdev_info;
++
++	vdev_info = vport->vdev_info;
++	vdev_info->vport_id = vport->vport_id;
++	vdev_info->netdev = vport->netdev;
++	vdev_info->core_adev = cdev_info->adev;
++
++	err = idpf_plug_vport_aux_dev(cdev_info, vdev_info);
++	if (err) {
++		kfree(vdev_info);
++		return err;
++	}
++
++	return 0;
++}
++
+ /**
+  * idpf_core_adev_release - function to be mapped to aux dev's release op
+  * @dev: pointer to device to free
+@@ -97,12 +202,58 @@ static int idpf_plug_core_aux_dev(struct idc_rdma_core_dev_info *cdev_info)
+  */
+ static void idpf_unplug_aux_dev(struct auxiliary_device *adev)
+ {
++	if (!adev)
++		return;
++
+ 	auxiliary_device_delete(adev);
+ 	auxiliary_device_uninit(adev);
+ 
+ 	ida_free(&idpf_idc_ida, adev->id);
+ }
+ 
++/**
++ * idpf_idc_vport_dev_up - called when CORE is ready for vport aux devs
++ * @adapter: private data struct
++ */
++static int idpf_idc_vport_dev_up(struct idpf_adapter *adapter)
++{
++	int i, err = 0;
++
++	for (i = 0; i < adapter->num_alloc_vports; i++) {
++		struct idpf_vport *vport = adapter->vports[i];
++
++		if (!vport)
++			continue;
++
++		if (!vport->vdev_info)
++			err = idpf_idc_init_aux_vport_dev(vport);
++		else
++			err = idpf_plug_vport_aux_dev(vport->adapter->cdev_info,
++						      vport->vdev_info);
++	}
++
++	return err;
++}
++
++/**
++ * idpf_idc_vport_dev_down - called CORE is leaving vport aux dev support state
++ * @adapter: private data struct
++ */
++static void idpf_idc_vport_dev_down(struct idpf_adapter *adapter)
++{
++	int i;
++
++	for (i = 0; i < adapter->num_alloc_vports; i++) {
++		struct idpf_vport *vport = adapter->vports[i];
++
++		if (!vport)
++			continue;
++
++		idpf_unplug_aux_dev(vport->vdev_info->adev);
++		vport->vdev_info->adev = NULL;
++	}
++}
++
+ /**
+  * idpf_idc_vport_dev_ctrl - Called by an Auxiliary Driver
+  * @cdev_info: idc core device info pointer
+@@ -116,7 +267,14 @@ static int
+ idpf_idc_vport_dev_ctrl(struct idc_rdma_core_dev_info *cdev_info,
+ 			bool up)
+ {
+-	return -EOPNOTSUPP;
++	struct idpf_adapter *adapter = pci_get_drvdata(cdev_info->pdev);
++
++	if (up)
++		return idpf_idc_vport_dev_up(adapter);
++
++	idpf_idc_vport_dev_down(adapter);
++
++	return 0;
+ }
+ 
+ /**
+@@ -210,3 +368,17 @@ void idpf_idc_deinit_core_aux_device(struct idc_rdma_core_dev_info *cdev_info)
+ 	kfree(cdev_info->mapped_mem_regions);
+ 	kfree(cdev_info);
+ }
++
++/**
++ * idpf_idc_deinit_vport_aux_device - de-initialize Auxiliary Device(s)
++ * @vdev_info: idc vport device info pointer
++ */
++void idpf_idc_deinit_vport_aux_device(struct idc_rdma_vport_dev_info *vdev_info)
++{
++	if (!vdev_info)
++		return;
++
++	idpf_unplug_aux_dev(vdev_info->adev);
++
++	kfree(vdev_info);
++}
+diff --git a/drivers/net/ethernet/intel/idpf/idpf_lib.c b/drivers/net/ethernet/intel/idpf/idpf_lib.c
+index de13706fc5a2..f6da33b8dc21 100644
+--- a/drivers/net/ethernet/intel/idpf/idpf_lib.c
++++ b/drivers/net/ethernet/intel/idpf/idpf_lib.c
+@@ -1072,6 +1072,8 @@ static void idpf_vport_dealloc(struct idpf_vport *vport)
+ 	struct idpf_adapter *adapter = vport->adapter;
+ 	unsigned int i = vport->idx;
+ 
++	idpf_idc_deinit_vport_aux_device(vport->vdev_info);
++
+ 	idpf_deinit_mac_addr(vport);
+ 	idpf_vport_stop(vport);
+ 
+diff --git a/drivers/net/ethernet/intel/idpf/virtchnl2.h b/drivers/net/ethernet/intel/idpf/virtchnl2.h
+index 1f3c61b0c872..669f07370a22 100644
+--- a/drivers/net/ethernet/intel/idpf/virtchnl2.h
++++ b/drivers/net/ethernet/intel/idpf/virtchnl2.h
+@@ -562,6 +562,15 @@ struct virtchnl2_queue_reg_chunks {
+ };
+ VIRTCHNL2_CHECK_STRUCT_LEN(8, virtchnl2_queue_reg_chunks);
+ 
++/**
++ * enum virtchnl2_vport_flags - Vport flags
++ * @VIRTCHNL2_VPORT_ENABLE_RDMA: RDMA is enabled for this vport
++ */
++enum virtchnl2_vport_flags {
++	/* VIRTCHNL2_VPORT_* bits [0:3] rsvd */
++	VIRTCHNL2_VPORT_ENABLE_RDMA             = BIT(4),
++};
++
+ /**
+  * struct virtchnl2_create_vport - Create vport config info.
+  * @vport_type: See enum virtchnl2_vport_type.
+@@ -580,7 +589,7 @@ VIRTCHNL2_CHECK_STRUCT_LEN(8, virtchnl2_queue_reg_chunks);
+  * @max_mtu: Max MTU. CP populates this field on response.
+  * @vport_id: Vport id. CP populates this field on response.
+  * @default_mac_addr: Default MAC address.
+- * @pad: Padding.
++ * @vport_flags: See enum virtchnl2_vport_flags
+  * @rx_desc_ids: See VIRTCHNL2_RX_DESC_IDS definitions.
+  * @tx_desc_ids: See VIRTCHNL2_TX_DESC_IDS definitions.
+  * @pad1: Padding.
+@@ -613,7 +622,7 @@ struct virtchnl2_create_vport {
+ 	__le16 max_mtu;
+ 	__le32 vport_id;
+ 	u8 default_mac_addr[ETH_ALEN];
+-	__le16 pad;
++	__le16 vport_flags;
+ 	__le64 rx_desc_ids;
+ 	__le64 tx_desc_ids;
+ 	u8 pad1[72];
+-- 
+2.48.1.262.g85cc9f2d1e-goog
+

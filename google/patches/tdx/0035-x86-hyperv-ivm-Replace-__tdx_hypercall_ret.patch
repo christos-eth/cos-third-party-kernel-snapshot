@@ -1,0 +1,39 @@
+From d11c8c514f6f668350fa5988e10990951a8eabe7 Mon Sep 17 00:00:00 2001
+From: Kevin Berry <kpberry@google.com>
+Date: Tue, 21 May 2024 00:51:03 +0000
+Subject: [PATCH 1/2] x86/hyperv/ivm: Replace __tdx_hypercall_ret
+
+Patch 0009-x86-tdx-Make-TDX_HYPERCALL-asm-similar-to-TDX_MODULE.patch
+removes __tdx_hypercall_ret and replaces it with __tdx_hypercall, so we
+do the same here.
+
+Change-Id: Ie7130769a57508d23b92dcc4f0125f746aca35c0
+---
+ arch/x86/hyperv/ivm.c | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/arch/x86/hyperv/ivm.c b/arch/x86/hyperv/ivm.c
+index 8c6bf07f7d2b..e48983550743 100644
+--- a/arch/x86/hyperv/ivm.c
++++ b/arch/x86/hyperv/ivm.c
+@@ -404,7 +404,7 @@ static void hv_tdx_msr_read(u64 msr, u64 *val)
+ 		.r12 = msr,
+ 	};
+ 
+-	u64 ret = __tdx_hypercall_ret(&args);
++	u64 ret = __tdx_hypercall(&args);
+ 
+ 	if (WARN_ONCE(ret, "Failed to emulate MSR read: %lld\n", ret))
+ 		*val = 0;
+@@ -420,7 +420,7 @@ u64 hv_tdx_hypercall(u64 control, u64 param1, u64 param2)
+ 	args.rdx = param1;
+ 	args.r8  = param2;
+ 
+-	(void)__tdx_hypercall_ret(&args);
++	(void)__tdx_hypercall(&args);
+ 
+ 	return args.r11;
+ }
+-- 
+2.45.0.rc1.225.g2a3ae87e7f-goog
+

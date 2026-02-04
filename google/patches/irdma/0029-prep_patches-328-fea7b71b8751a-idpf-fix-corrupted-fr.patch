@@ -1,0 +1,40 @@
+From 6a46426b492239d840e2634fe64a6b7495a91bea Mon Sep 17 00:00:00 2001
+From: artzhu <artzhu@google.com>
+Date: Wed, 22 Jan 2025 13:15:28 -0500
+Subject: [PATCH 29/31] prep_patches: 328 fea7b71b8751a (idpf: fix corrupted
+ frames and skb leaks in singleq mode)
+
+Change-Id: I617b72fb551630131c3c57b3c95f587c7a0a8a72
+---
+ drivers/net/ethernet/intel/idpf/idpf_singleq_txrx.c | 1 -
+ drivers/net/ethernet/intel/idpf/idpf_txrx.c         | 2 +-
+ 2 files changed, 1 insertion(+), 2 deletions(-)
+
+diff --git a/drivers/net/ethernet/intel/idpf/idpf_singleq_txrx.c b/drivers/net/ethernet/intel/idpf/idpf_singleq_txrx.c
+index c61d8479759d..8630db24f63a 100644
+--- a/drivers/net/ethernet/intel/idpf/idpf_singleq_txrx.c
++++ b/drivers/net/ethernet/intel/idpf/idpf_singleq_txrx.c
+@@ -1024,7 +1024,6 @@ static int idpf_rx_singleq_clean(struct idpf_rx_queue *rx_q, int budget)
+ 		}
+ 
+ 		idpf_rx_sync_for_cpu(rx_buf, fields.size);
+-		skb = rx_q->skb;
+ 		if (skb)
+ 			idpf_rx_add_frag(rx_buf, skb, fields.size);
+ 		else
+diff --git a/drivers/net/ethernet/intel/idpf/idpf_txrx.c b/drivers/net/ethernet/intel/idpf/idpf_txrx.c
+index 3a52997a517c..11c84e1f65fb 100644
+--- a/drivers/net/ethernet/intel/idpf/idpf_txrx.c
++++ b/drivers/net/ethernet/intel/idpf/idpf_txrx.c
+@@ -461,7 +461,7 @@ static void idpf_rx_desc_rel(struct idpf_rx_queue *rxq, struct device *dev,
+ 	if (!rxq)
+ 		return;
+ 
+-	if (!bufq && idpf_is_queue_model_split(q_model) && rxq->skb) {
++	if (rxq->skb) {
+ 		dev_kfree_skb_any(rxq->skb);
+ 		rxq->skb = NULL;
+ 	}
+-- 
+2.48.1.262.g85cc9f2d1e-goog
+

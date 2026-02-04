@@ -1,0 +1,47 @@
+From c4cc532676ddddc3de3735820b9b6bede883bc17 Mon Sep 17 00:00:00 2001
+From: Kevin Berry <kpberry@google.com>
+Date: Tue, 21 May 2024 01:05:08 +0000
+Subject: [PATCH 2/2] x86/hyperv/ivm: Replace tdx_hypercall_args
+
+Patch 0011-x86-tdx-Remove-struct-tdx_hypercall_args.patch replaces
+tdx_hypercall_args with tdx_module_args, so we do the same here.
+
+Change-Id: Id2606037491dc7348458aa28f78bca3ed74822a8
+---
+ arch/x86/hyperv/ivm.c | 6 +++---
+ 1 file changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/arch/x86/hyperv/ivm.c b/arch/x86/hyperv/ivm.c
+index e48983550743..c1088d3661d5 100644
+--- a/arch/x86/hyperv/ivm.c
++++ b/arch/x86/hyperv/ivm.c
+@@ -384,7 +384,7 @@ static inline void hv_ghcb_msr_read(u64 msr, u64 *value) {}
+ #ifdef CONFIG_INTEL_TDX_GUEST
+ static void hv_tdx_msr_write(u64 msr, u64 val)
+ {
+-	struct tdx_hypercall_args args = {
++	struct tdx_module_args args = {
+ 		.r10 = TDX_HYPERCALL_STANDARD,
+ 		.r11 = EXIT_REASON_MSR_WRITE,
+ 		.r12 = msr,
+@@ -398,7 +398,7 @@ static void hv_tdx_msr_write(u64 msr, u64 val)
+ 
+ static void hv_tdx_msr_read(u64 msr, u64 *val)
+ {
+-	struct tdx_hypercall_args args = {
++	struct tdx_module_args args = {
+ 		.r10 = TDX_HYPERCALL_STANDARD,
+ 		.r11 = EXIT_REASON_MSR_READ,
+ 		.r12 = msr,
+@@ -414,7 +414,7 @@ static void hv_tdx_msr_read(u64 msr, u64 *val)
+ 
+ u64 hv_tdx_hypercall(u64 control, u64 param1, u64 param2)
+ {
+-	struct tdx_hypercall_args args = { };
++	struct tdx_module_args args = { };
+ 
+ 	args.r10 = control;
+ 	args.rdx = param1;
+-- 
+2.45.0.rc1.225.g2a3ae87e7f-goog
+

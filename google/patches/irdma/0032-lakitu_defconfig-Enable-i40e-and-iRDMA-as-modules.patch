@@ -1,0 +1,75 @@
+From 004955eb4dabebd8892a106a3f78f5744ba5ba83 Mon Sep 17 00:00:00 2001
+From: Kevin Berry <kpberry@google.com>
+Date: Fri, 21 Feb 2025 05:31:57 +0000
+Subject: [PATCH] lakitu_defconfig: Enable i40e and iRDMA as modules
+
+Sets CONFIG_I40E=m and CONFIG_INFINIBAND_IRDMA=m to allow loading the
+iRDMA and i40e modules. i40e is a prerequisite for iRDMA.
+
+BUG=b/388517504
+TEST=presubmit
+RELEASE_NOTE=None
+
+Change-Id: I7a3674a9cc5fbf6c8595d2ba3d7afce09f21897b
+---
+ arch/arm64/configs/lakitu_defconfig | 4 +++-
+ arch/x86/configs/lakitu_defconfig   | 4 +++-
+ 2 files changed, 6 insertions(+), 2 deletions(-)
+
+diff --git a/arch/arm64/configs/lakitu_defconfig b/arch/arm64/configs/lakitu_defconfig
+index 5dbcf592d7d4..e7f22166f4bd 100644
+--- a/arch/arm64/configs/lakitu_defconfig
++++ b/arch/arm64/configs/lakitu_defconfig
+@@ -2364,12 +2364,13 @@ CONFIG_NET_VENDOR_INTEL=y
+ # CONFIG_IGBVF is not set
+ # CONFIG_IXGBE is not set
+ CONFIG_IXGBEVF=y
+-# CONFIG_I40E is not set
++CONFIG_I40E=m
+ # CONFIG_I40EVF is not set
+ # CONFIG_ICE is not set
+ # CONFIG_FM10K is not set
+ # CONFIG_IGC is not set
+ CONFIG_IDPF=m
++# CONFIG_IDPF_SINGLEQ is not set
+ # CONFIG_JME is not set
+ CONFIG_NET_VENDOR_LITEX=y
+ # CONFIG_LITEX_LITEETH is not set
+@@ -3201,6 +3202,7 @@ CONFIG_INFINIBAND_ADDR_TRANS_CONFIGFS=y
+ CONFIG_INFINIBAND_VIRT_DMA=y
+ # CONFIG_INFINIBAND_EFA is not set
+ # CONFIG_INFINIBAND_ERDMA is not set
++CONFIG_INFINIBAND_IRDMA=m
+ # CONFIG_MLX4_INFINIBAND is not set
+ CONFIG_MLX5_INFINIBAND=m
+ # CONFIG_INFINIBAND_MTHCA is not set
+diff --git a/arch/x86/configs/lakitu_defconfig b/arch/x86/configs/lakitu_defconfig
+index 80879ff343ab..c6b3ad806d6b 100644
+--- a/arch/x86/configs/lakitu_defconfig
++++ b/arch/x86/configs/lakitu_defconfig
+@@ -2387,12 +2387,13 @@ CONFIG_NET_VENDOR_INTEL=y
+ # CONFIG_IGBVF is not set
+ # CONFIG_IXGBE is not set
+ CONFIG_IXGBEVF=y
+-# CONFIG_I40E is not set
++CONFIG_I40E=m
+ # CONFIG_I40EVF is not set
+ # CONFIG_ICE is not set
+ # CONFIG_FM10K is not set
+ # CONFIG_IGC is not set
+ CONFIG_IDPF=m
++# CONFIG_IDPF_SINGLEQ is not set
+ # CONFIG_JME is not set
+ CONFIG_NET_VENDOR_LITEX=y
+ # CONFIG_NET_VENDOR_MARVELL is not set
+@@ -3184,6 +3185,7 @@ CONFIG_INFINIBAND_ADDR_TRANS_CONFIGFS=y
+ CONFIG_INFINIBAND_VIRT_DMA=y
+ # CONFIG_INFINIBAND_EFA is not set
+ # CONFIG_INFINIBAND_ERDMA is not set
++CONFIG_INFINIBAND_IRDMA=m
+ # CONFIG_MLX4_INFINIBAND is not set
+ CONFIG_MLX5_INFINIBAND=m
+ # CONFIG_INFINIBAND_MTHCA is not set
+-- 
+2.48.1.601.g30ceb7b040-goog
+

@@ -1,0 +1,120 @@
+From 4138800a246c2908b215dfc68a2cf67b0895364c Mon Sep 17 00:00:00 2001
+From: artzhu <artzhu@google.com>
+Date: Tue, 21 Jan 2025 16:18:55 -0500
+Subject: [PATCH 20/31] prep_patches: 317 81d2fb4c7c18a (idpf: avoid vport
+ access in idpf_get_link_ksettings)
+
+Change-Id: Ibff61f5c8861a79f66652296e7abe0cad29f05c5
+---
+ drivers/net/ethernet/intel/idpf/idpf.h          |  4 ++--
+ drivers/net/ethernet/intel/idpf/idpf_ethtool.c  | 11 +++--------
+ drivers/net/ethernet/intel/idpf/idpf_lib.c      |  4 ++--
+ drivers/net/ethernet/intel/idpf/idpf_virtchnl.c |  2 +-
+ 4 files changed, 8 insertions(+), 13 deletions(-)
+
+diff --git a/drivers/net/ethernet/intel/idpf/idpf.h b/drivers/net/ethernet/intel/idpf/idpf.h
+index 2d3e7a1400ce..31720e1f16c2 100644
+--- a/drivers/net/ethernet/intel/idpf/idpf.h
++++ b/drivers/net/ethernet/intel/idpf/idpf.h
+@@ -142,6 +142,7 @@ enum idpf_vport_state {
+  * @adapter: Adapter back pointer
+  * @vport: Vport back pointer
+  * @vport_id: Vport identifier
++ * @link_speed_mbps: Link speed in mbps
+  * @vport_idx: Relative vport index
+  * @state: See enum idpf_vport_state
+  * @netstats: Packet and byte stats
+@@ -151,6 +152,7 @@ struct idpf_netdev_priv {
+ 	struct idpf_adapter *adapter;
+ 	struct idpf_vport *vport;
+ 	u32 vport_id;
++	u32 link_speed_mbps;
+ 	u16 vport_idx;
+ 	enum idpf_vport_state state;
+ 	struct rtnl_link_stats64 netstats;
+@@ -302,7 +304,6 @@ struct idpf_port_stats {
+  * @tx_itr_profile: TX profiles for Dynamic Interrupt Moderation
+  * @port_stats: per port csum, header split, and other offload stats
+  * @link_up: True if link is up
+- * @link_speed_mbps: Link speed in mbps
+  * @sw_marker_wq: workqueue for marker packets
+  */
+ struct idpf_vport {
+@@ -349,7 +350,6 @@ struct idpf_vport {
+ 	struct idpf_port_stats port_stats;
+ 
+ 	bool link_up;
+-	u32 link_speed_mbps;
+ 
+ 	wait_queue_head_t sw_marker_wq;
+ };
+diff --git a/drivers/net/ethernet/intel/idpf/idpf_ethtool.c b/drivers/net/ethernet/intel/idpf/idpf_ethtool.c
+index 52ea38669f85..a7bc16d3eec2 100644
+--- a/drivers/net/ethernet/intel/idpf/idpf_ethtool.c
++++ b/drivers/net/ethernet/intel/idpf/idpf_ethtool.c
+@@ -1310,24 +1310,19 @@ static void idpf_set_msglevel(struct net_device *netdev, u32 data)
+ static int idpf_get_link_ksettings(struct net_device *netdev,
+ 				   struct ethtool_link_ksettings *cmd)
+ {
+-	struct idpf_vport *vport;
+-
+-	idpf_vport_ctrl_lock(netdev);
+-	vport = idpf_netdev_to_vport(netdev);
++	struct idpf_netdev_priv *np = netdev_priv(netdev);
+ 
+ 	ethtool_link_ksettings_zero_link_mode(cmd, supported);
+ 	cmd->base.autoneg = AUTONEG_DISABLE;
+ 	cmd->base.port = PORT_NONE;
+-	if (vport->link_up) {
++	if (netif_carrier_ok(netdev)) {
+ 		cmd->base.duplex = DUPLEX_FULL;
+-		cmd->base.speed = vport->link_speed_mbps;
++		cmd->base.speed = np->link_speed_mbps;
+ 	} else {
+ 		cmd->base.duplex = DUPLEX_UNKNOWN;
+ 		cmd->base.speed = SPEED_UNKNOWN;
+ 	}
+ 
+-	idpf_vport_ctrl_unlock(netdev);
+-
+ 	return 0;
+ }
+ 
+diff --git a/drivers/net/ethernet/intel/idpf/idpf_lib.c b/drivers/net/ethernet/intel/idpf/idpf_lib.c
+index 5c2f2268e9eb..36e9d8ba31ab 100644
+--- a/drivers/net/ethernet/intel/idpf/idpf_lib.c
++++ b/drivers/net/ethernet/intel/idpf/idpf_lib.c
+@@ -1856,7 +1856,7 @@ int idpf_initiate_soft_reset(struct idpf_vport *vport,
+ 	 * mess with. Nothing below should use those variables from new_vport
+ 	 * and should instead always refer to them in vport if they need to.
+ 	 */
+-	memcpy(new_vport, vport, offsetof(struct idpf_vport, link_speed_mbps));
++	memcpy(new_vport, vport, offsetof(struct idpf_vport, link_up));
+ 
+ 	/* Adjust resource parameters prior to reallocating resources */
+ 	switch (reset_cause) {
+@@ -1904,7 +1904,7 @@ int idpf_initiate_soft_reset(struct idpf_vport *vport,
+ 	/* Same comment as above regarding avoiding copying the wait_queues and
+ 	 * mutexes applies here. We do not want to mess with those if possible.
+ 	 */
+-	memcpy(vport, new_vport, offsetof(struct idpf_vport, link_speed_mbps));
++	memcpy(vport, new_vport, offsetof(struct idpf_vport, link_up));
+ 
+ 	/* Since idpf_vport_queues_alloc was called with new_port, the queue
+ 	 * back pointers are currently pointing to the local new_vport. Reset
+diff --git a/drivers/net/ethernet/intel/idpf/idpf_virtchnl.c b/drivers/net/ethernet/intel/idpf/idpf_virtchnl.c
+index 370186ab2706..c0cbf59670e2 100644
+--- a/drivers/net/ethernet/intel/idpf/idpf_virtchnl.c
++++ b/drivers/net/ethernet/intel/idpf/idpf_virtchnl.c
+@@ -138,7 +138,7 @@ static void idpf_handle_event_link(struct idpf_adapter *adapter,
+ 	}
+ 	np = netdev_priv(vport->netdev);
+ 
+-	vport->link_speed_mbps = le32_to_cpu(v2e->link_speed);
++	np->link_speed_mbps = le32_to_cpu(v2e->link_speed);
+ 
+ 	if (vport->link_up == v2e->link_status)
+ 		return;
+-- 
+2.48.1.262.g85cc9f2d1e-goog
+

@@ -1,0 +1,25 @@
+From 581c28dc69d409440f52bbb46f6f7f68f9ddb276 Mon Sep 17 00:00:00 2001
+From: artzhu <artzhu@google.com>
+Date: Wed, 22 Jan 2025 14:43:54 -0500
+Subject: [PATCH 30/31] Make sure ethtool hs changes are not enabled
+
+Change-Id: I91928d9aa3669f0a783a4db92ba8e463432b69b7
+---
+ drivers/net/ethernet/intel/idpf/idpf_txrx.c | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/drivers/net/ethernet/intel/idpf/idpf_txrx.c b/drivers/net/ethernet/intel/idpf/idpf_txrx.c
+index 11c84e1f65fb..489d49863c3a 100644
+--- a/drivers/net/ethernet/intel/idpf/idpf_txrx.c
++++ b/drivers/net/ethernet/intel/idpf/idpf_txrx.c
+@@ -1430,6 +1430,7 @@ static int idpf_txq_group_alloc(struct idpf_vport *vport, u16 num_txq)
+ static int idpf_rxq_group_alloc(struct idpf_vport *vport, u16 num_rxq)
+ {
+ 	int i, k, err = 0;
++	bool hs = false;  // ethtool headersplit changes not fully imported
+ 
+ 	vport->rxq_grps = kcalloc(vport->num_rxq_grp,
+ 				  sizeof(struct idpf_rxq_group), GFP_KERNEL);
+-- 
+2.48.1.262.g85cc9f2d1e-goog
+

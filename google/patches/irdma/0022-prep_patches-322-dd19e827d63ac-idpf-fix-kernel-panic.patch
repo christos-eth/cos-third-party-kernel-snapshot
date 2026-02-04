@@ -1,0 +1,36 @@
+From a18d5ebf7dbb667638e214184f12c7b9e5fb475a Mon Sep 17 00:00:00 2001
+From: artzhu <artzhu@google.com>
+Date: Wed, 22 Jan 2025 12:37:41 -0500
+Subject: [PATCH 22/31] prep_patches: 322 dd19e827d63ac (idpf: fix kernel panic
+ on unknown packet types)
+
+Change-Id: I637a625ebbae9277ead0d7193a8cdb392f6c80d9
+---
+ drivers/net/ethernet/intel/idpf/idpf_txrx.c | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/net/ethernet/intel/idpf/idpf_txrx.c b/drivers/net/ethernet/intel/idpf/idpf_txrx.c
+index 51eb0b41f4a5..6e9c0f3f6e2d 100644
+--- a/drivers/net/ethernet/intel/idpf/idpf_txrx.c
++++ b/drivers/net/ethernet/intel/idpf/idpf_txrx.c
+@@ -2943,6 +2943,8 @@ static int idpf_rx_process_skb_fields(struct idpf_queue *rxq,
+ 	rx_ptype = le16_get_bits(rx_desc->ptype_err_fflags0,
+ 				 VIRTCHNL2_RX_FLEX_DESC_ADV_PTYPE_M);
+ 
++	skb->protocol = eth_type_trans(skb, rxq->vport->netdev);
++
+ 	decoded = rxq->vport->rx_ptype_lkup[rx_ptype];
+ 	/* If we don't know the ptype we can't do anything else with it. Just
+ 	 * pass it up the stack as-is.
+@@ -2953,8 +2955,6 @@ static int idpf_rx_process_skb_fields(struct idpf_queue *rxq,
+ 	/* process RSS/hash */
+ 	idpf_rx_hash(rxq, skb, rx_desc, &decoded);
+ 
+-	skb->protocol = eth_type_trans(skb, rxq->vport->netdev);
+-
+ 	if (le16_get_bits(rx_desc->hdrlen_flags,
+ 			  VIRTCHNL2_RX_FLEX_DESC_ADV_RSC_M))
+ 		return idpf_rx_rsc(rxq, skb, rx_desc, &decoded);
+-- 
+2.48.1.262.g85cc9f2d1e-goog
+

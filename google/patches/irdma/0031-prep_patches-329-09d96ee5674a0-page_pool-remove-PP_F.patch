@@ -1,0 +1,56 @@
+From 7ad4e3a8e4261c4e6e00349a6e091d6feeeb8ae8 Mon Sep 17 00:00:00 2001
+From: artzhu <artzhu@google.com>
+Date: Wed, 22 Jan 2025 15:34:40 -0500
+Subject: [PATCH 31/31] prep_patches: 329 09d96ee5674a0 (page_pool: remove
+ PP_FLAG_PAGE_FRAG) [but not quite, manually injected the size to correctly
+ set the flag]
+
+Change-Id: I98dc349452c6dcdc9fd5fa216dd331474f175a36
+---
+ drivers/net/ethernet/intel/idpf/idpf_txrx.c | 9 +++++----
+ 1 file changed, 5 insertions(+), 4 deletions(-)
+
+diff --git a/drivers/net/ethernet/intel/idpf/idpf_txrx.c b/drivers/net/ethernet/intel/idpf/idpf_txrx.c
+index 489d49863c3a..31a32a8cf27d 100644
+--- a/drivers/net/ethernet/intel/idpf/idpf_txrx.c
++++ b/drivers/net/ethernet/intel/idpf/idpf_txrx.c
+@@ -671,7 +671,7 @@ static bool idpf_rx_post_init_bufs(struct idpf_buf_queue *bufq,
+  * Returns &page_pool on success, casted -errno on failure
+  */
+ static struct page_pool *idpf_rx_create_page_pool(struct napi_struct *napi,
+-						  u32 count)
++						  u16 rx_buf_size, u32 count)
+ {
+ 	struct page_pool_params pp = {
+ 		.flags		= PP_FLAG_DMA_MAP | PP_FLAG_DMA_SYNC_DEV,
+@@ -684,7 +684,7 @@ static struct page_pool *idpf_rx_create_page_pool(struct napi_struct *napi,
+ 		.offset		= 0,
+ 	};
+ 
+-	if (rxbufq->rx_buf_size == IDPF_RX_BUF_2048)
++	if (rx_buf_size == IDPF_RX_BUF_2048)
+ 		pp.flags |= PP_FLAG_PAGE_FRAG;
+ 
+ 	return page_pool_create(&pp);
+@@ -724,7 +724,8 @@ static int idpf_rx_bufs_init_singleq(struct idpf_rx_queue *rxq)
+ {
+ 	struct page_pool *pool;
+ 
+-	pool = idpf_rx_create_page_pool(&rxq->q_vector->napi, rxq->desc_count);
++	pool = idpf_rx_create_page_pool(&rxq->q_vector->napi, rxq->rx_buf_size,
++					rxq->desc_count);
+ 	if (IS_ERR(pool))
+ 		return PTR_ERR(pool);
+ 
+@@ -780,7 +781,7 @@ static int idpf_rx_bufs_init(struct idpf_buf_queue *bufq)
+ 	struct page_pool *pool;
+ 
+ 	pool = idpf_rx_create_page_pool(&bufq->q_vector->napi,
+-					bufq->desc_count);
++					bufq->rx_buf_size, bufq->desc_count);
+ 	if (IS_ERR(pool))
+ 		return PTR_ERR(pool);
+ 
+-- 
+2.48.1.262.g85cc9f2d1e-goog
+

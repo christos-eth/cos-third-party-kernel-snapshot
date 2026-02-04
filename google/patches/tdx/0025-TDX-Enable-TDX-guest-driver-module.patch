@@ -1,0 +1,23 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Vishal Annapurve <vannapurve@google.com>
+Date: Mon, 28 Aug 2023 22:46:57 +0000
+Subject: [PATCH] TDX: Enable TDX guest driver module
+
+Signed-off-by: Vishal Annapurve <vannapurve@google.com>
+---
+ arch/x86/configs/lakitu_defconfig | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/arch/x86/configs/lakitu_defconfig b/arch/x86/configs/lakitu_defconfig
+index 538c32617bd8..913758cf2944 100644
+--- a/arch/x86/configs/lakitu_defconfig
++++ b/arch/x86/configs/lakitu_defconfig
+@@ -3020,7 +3020,7 @@ CONFIG_VMGENID=y
+ # CONFIG_NITRO_ENCLAVES is not set
+ # CONFIG_EFI_SECRET is not set
+ CONFIG_SEV_GUEST=y
+-# CONFIG_TDX_GUEST_DRIVER is not set
++CONFIG_TDX_GUEST_DRIVER=y
+ CONFIG_VIRTIO_ANCHOR=y
+ CONFIG_VIRTIO=y
+ CONFIG_VIRTIO_PCI_LIB=y

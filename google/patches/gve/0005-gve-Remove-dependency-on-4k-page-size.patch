@@ -1,0 +1,151 @@
+From c621445d97fa08f9701f84a0ed6dbb6a67da1cea Mon Sep 17 00:00:00 2001
+From: John Fraker <jfraker@google.com>
+Date: Thu, 27 Feb 2025 21:55:15 +0000
+Subject: [PATCH 5/5] gve: Remove dependency on 4k page size.
+
+Prior to this change, gve crashes when attempting to run in kernels with
+page sizes other than 4k. This change removes unnecessary references to
+PAGE_SIZE and replaces them with more meaningful constants.
+
+Signed-off-by: Jordan Kimbrough <jrkim@google.com>
+Signed-off-by: John Fraker <jfraker@google.com>
+Reviewed-by: Willem de Bruijn <willemb@google.com>
+Link: https://lore.kernel.org/r/20231128002648.320892-6-jfraker@google.com
+Signed-off-by: Jakub Kicinski <kuba@kernel.org>
+
+Change-Id: I1b8178c1e41182990c69ba1f76e3497aa19ed652
+---
+ drivers/net/ethernet/google/gve/gve.h         | 4 +++-
+ drivers/net/ethernet/google/gve/gve_adminq.c  | 6 +++---
+ drivers/net/ethernet/google/gve/gve_ethtool.c | 4 ++--
+ drivers/net/ethernet/google/gve/gve_main.c    | 2 +-
+ drivers/net/ethernet/google/gve/gve_rx.c      | 9 ++++-----
+ drivers/net/ethernet/google/gve/gve_tx.c      | 2 +-
+ 6 files changed, 14 insertions(+), 13 deletions(-)
+
+diff --git a/drivers/net/ethernet/google/gve/gve.h b/drivers/net/ethernet/google/gve/gve.h
+index 6954653a3d15..bcd0e781df86 100644
+--- a/drivers/net/ethernet/google/gve/gve.h
++++ b/drivers/net/ethernet/google/gve/gve.h
+@@ -53,7 +53,9 @@
+ /* PTYPEs are always 10 bits. */
+ #define GVE_NUM_PTYPES	1024
+ 
+-#define GVE_RX_BUFFER_SIZE_DQO 2048
++#define GVE_DEFAULT_RX_BUFFER_SIZE 2048
++
++#define GVE_DEFAULT_RX_BUFFER_OFFSET 2048
+ #define GVE_MIN_RX_BUFFER_SIZE 2048
+ #define GVE_MAX_RX_BUFFER_SIZE 4096
+ 
+diff --git a/drivers/net/ethernet/google/gve/gve_adminq.c b/drivers/net/ethernet/google/gve/gve_adminq.c
+index e07f28df6cac..085fa096c9ea 100644
+--- a/drivers/net/ethernet/google/gve/gve_adminq.c
++++ b/drivers/net/ethernet/google/gve/gve_adminq.c
+@@ -897,8 +897,8 @@ static void gve_enable_supported_features(struct gve_priv *priv,
+ 			priv->rx_pages_per_qpl = DQO_QPL_DEFAULT_RX_PAGES;
+ 	}
+ 
+-	priv->data_buffer_size_dqo = GVE_RX_BUFFER_SIZE_DQO;
+-	priv->dev_max_rx_buffer_size = GVE_RX_BUFFER_SIZE_DQO;
++	priv->data_buffer_size_dqo = GVE_DEFAULT_RX_BUFFER_SIZE;
++	priv->dev_max_rx_buffer_size = GVE_DEFAULT_RX_BUFFER_SIZE;
+ 	priv->header_buf_size = 0;
+ 
+ 	if (dev_op_buffer_sizes &&
+@@ -910,7 +910,7 @@ static void gve_enable_supported_features(struct gve_priv *priv,
+ 			priv->dev_max_rx_buffer_size = buf_size;
+ 			if (priv->dev_max_rx_buffer_size &
+ 				(priv->dev_max_rx_buffer_size - 1))
+-				priv->dev_max_rx_buffer_size = GVE_RX_BUFFER_SIZE_DQO;
++				priv->dev_max_rx_buffer_size = GVE_DEFAULT_RX_BUFFER_SIZE;
+ 			if (priv->dev_max_rx_buffer_size < GVE_MIN_RX_BUFFER_SIZE)
+ 				priv->dev_max_rx_buffer_size = GVE_MIN_RX_BUFFER_SIZE;
+ 			if (priv->dev_max_rx_buffer_size > GVE_MAX_RX_BUFFER_SIZE)
+diff --git a/drivers/net/ethernet/google/gve/gve_ethtool.c b/drivers/net/ethernet/google/gve/gve_ethtool.c
+index ab0213b373ee..0f67f495bff8 100644
+--- a/drivers/net/ethernet/google/gve/gve_ethtool.c
++++ b/drivers/net/ethernet/google/gve/gve_ethtool.c
+@@ -553,7 +553,7 @@ static int gve_set_tunable(struct net_device *netdev,
+ 	case ETHTOOL_RX_COPYBREAK:
+ 	{
+ 		u32 max_copybreak = gve_is_gqi(priv) ?
+-			(PAGE_SIZE / 2) : priv->data_buffer_size_dqo;
++			GVE_DEFAULT_RX_BUFFER_SIZE : priv->data_buffer_size_dqo;
+ 
+ 		len = *(u32 *)value;
+ 		if (len > max_copybreak)
+@@ -623,7 +623,7 @@ static int gve_set_priv_flags(struct net_device *netdev, u32 flags)
+ 		if (enable_max_buffer_size)
+ 			new_packet_buffer_size = priv->dev_max_rx_buffer_size;
+ 		else
+-			new_packet_buffer_size = GVE_RX_BUFFER_SIZE_DQO;
++			new_packet_buffer_size = GVE_DEFAULT_RX_BUFFER_SIZE;
+ 
+ 		err = gve_reconfigure_rx_rings(priv,
+ 					      enable_hdr_split,
+diff --git a/drivers/net/ethernet/google/gve/gve_main.c b/drivers/net/ethernet/google/gve/gve_main.c
+index 21364ab25266..dce2595205b6 100644
+--- a/drivers/net/ethernet/google/gve/gve_main.c
++++ b/drivers/net/ethernet/google/gve/gve_main.c
+@@ -1799,7 +1799,7 @@ static int verify_xdp_configuration(struct net_device *dev)
+ 		return -EOPNOTSUPP;
+ 	}
+ 
+-	if (dev->mtu > (PAGE_SIZE / 2) - sizeof(struct ethhdr) - GVE_RX_PAD) {
++	if (dev->mtu > GVE_DEFAULT_RX_BUFFER_SIZE - sizeof(struct ethhdr) - GVE_RX_PAD) {
+ 		netdev_warn(dev, "XDP is not supported for mtu %d.\n",
+ 			    dev->mtu);
+ 		return -EOPNOTSUPP;
+diff --git a/drivers/net/ethernet/google/gve/gve_rx.c b/drivers/net/ethernet/google/gve/gve_rx.c
+index 34221094ddd3..565d178c278f 100644
+--- a/drivers/net/ethernet/google/gve/gve_rx.c
++++ b/drivers/net/ethernet/google/gve/gve_rx.c
+@@ -284,7 +284,7 @@ static int gve_rx_alloc_ring(struct gve_priv *priv, int idx)
+ 	/* Allocating half-page buffers allows page-flipping which is faster
+ 	 * than copying or allocating new pages.
+ 	 */
+-	rx->packet_buffer_size = PAGE_SIZE / 2;
++	rx->packet_buffer_size = GVE_DEFAULT_RX_BUFFER_SIZE;
+ 	gve_rx_ctx_clear(&rx->ctx);
+ 	gve_rx_add_to_block(priv, idx);
+ 
+@@ -400,10 +400,10 @@ static struct sk_buff *gve_rx_add_frags(struct napi_struct *napi,
+ 
+ static void gve_rx_flip_buff(struct gve_rx_slot_page_info *page_info, __be64 *slot_addr)
+ {
+-	const __be64 offset = cpu_to_be64(PAGE_SIZE / 2);
++	const __be64 offset = cpu_to_be64(GVE_DEFAULT_RX_BUFFER_OFFSET);
+ 
+ 	/* "flip" to other packet buffer on this page */
+-	page_info->page_offset ^= PAGE_SIZE / 2;
++	page_info->page_offset ^= GVE_DEFAULT_RX_BUFFER_OFFSET;
+ 	*(slot_addr) ^= offset;
+ }
+ 
+@@ -509,8 +509,7 @@ static struct sk_buff *gve_rx_copy_to_pool(struct gve_rx_ring *rx,
+ 		return NULL;
+ 
+ 	gve_dec_pagecnt_bias(copy_page_info);
+-	copy_page_info->page_offset += rx->packet_buffer_size;
+-	copy_page_info->page_offset &= (PAGE_SIZE - 1);
++	copy_page_info->page_offset ^= GVE_DEFAULT_RX_BUFFER_OFFSET;
+ 
+ 	if (copy_page_info->can_flip) {
+ 		/* We have used both halves of this copy page, it
+diff --git a/drivers/net/ethernet/google/gve/gve_tx.c b/drivers/net/ethernet/google/gve/gve_tx.c
+index 29987624791a..afbd9b43e57b 100644
+--- a/drivers/net/ethernet/google/gve/gve_tx.c
++++ b/drivers/net/ethernet/google/gve/gve_tx.c
+@@ -823,7 +823,7 @@ int gve_xdp_xmit_one(struct gve_priv *priv, struct gve_tx_ring *tx,
+ 	return 0;
+ }
+ 
+-#define GVE_TX_START_THRESH	PAGE_SIZE
++#define GVE_TX_START_THRESH	4096
+ 
+ static int gve_clean_tx_done(struct gve_priv *priv, struct gve_tx_ring *tx,
+ 			     u32 to_do, bool try_to_wake)
+-- 
+2.48.1.711.g2feabab25a-goog
+

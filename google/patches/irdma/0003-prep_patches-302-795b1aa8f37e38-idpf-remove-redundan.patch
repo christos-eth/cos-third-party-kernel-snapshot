@@ -1,0 +1,48 @@
+From bfe7361cbd34c224c026b2d4ea050a83aed1aeaf Mon Sep 17 00:00:00 2001
+From: artzhu <artzhu@google.com>
+Date: Tue, 21 Jan 2025 11:48:37 -0500
+Subject: [PATCH 03/31] prep_patches: 302 795b1aa8f37e38 (idpf: remove
+ redundant 'req_vec_chunks' NULL check)
+
+Change-Id: I4afd5a98ff0ca2bb2563c0d3200b3705b44bc312
+---
+ drivers/net/ethernet/intel/idpf/idpf_lib.c | 23 +++++-----------------
+ 1 file changed, 5 insertions(+), 18 deletions(-)
+
+diff --git a/drivers/net/ethernet/intel/idpf/idpf_lib.c b/drivers/net/ethernet/intel/idpf/idpf_lib.c
+index 19809b0ddcd9..9b9f99c41251 100644
+--- a/drivers/net/ethernet/intel/idpf/idpf_lib.c
++++ b/drivers/net/ethernet/intel/idpf/idpf_lib.c
+@@ -369,24 +369,11 @@ int idpf_intr_req(struct idpf_adapter *adapter)
+ 		goto free_msix;
+ 	}
+ 
+-	if (adapter->req_vec_chunks) {
+-		struct virtchnl2_vector_chunks *vchunks;
+-		struct virtchnl2_alloc_vectors *ac;
+-
+-		ac = adapter->req_vec_chunks;
+-		vchunks = &ac->vchunks;
+-
+-		num_vec_ids = idpf_get_vec_ids(adapter, vecids, total_vecs,
+-					       vchunks);
+-		if (num_vec_ids < v_actual) {
+-			err = -EINVAL;
+-			goto free_vecids;
+-		}
+-	} else {
+-		int i;
+-
+-		for (i = 0; i < v_actual; i++)
+-			vecids[i] = i;
++	num_vec_ids = idpf_get_vec_ids(adapter, vecids, total_vecs,
++				       &adapter->req_vec_chunks->vchunks);
++	if (num_vec_ids < v_actual) {
++		err = -EINVAL;
++		goto free_vecids;
+ 	}
+ 
+ 	for (vector = 0; vector < v_actual; vector++) {
+-- 
+2.48.1.262.g85cc9f2d1e-goog
+

@@ -1,0 +1,38 @@
+From 0f6b3b510f836a7fc8260d0b76cef1b4a61cd15a Mon Sep 17 00:00:00 2001
+From: artzhu <artzhu@google.com>
+Date: Tue, 21 Jan 2025 13:22:21 -0500
+Subject: [PATCH 10/31] prep_patches: 309 4f5126a075c41 (setup 308)
+
+Change-Id: Iac56cc7b22d2e0578f7522a2231ee8e84e88a3a6
+---
+ drivers/net/ethernet/intel/idpf/idpf_controlq.c | 7 ++-----
+ 1 file changed, 2 insertions(+), 5 deletions(-)
+
+diff --git a/drivers/net/ethernet/intel/idpf/idpf_controlq.c b/drivers/net/ethernet/intel/idpf/idpf_controlq.c
+index c7f43d2fcd13..4849590a5591 100644
+--- a/drivers/net/ethernet/intel/idpf/idpf_controlq.c
++++ b/drivers/net/ethernet/intel/idpf/idpf_controlq.c
+@@ -516,6 +516,8 @@ int idpf_ctlq_post_rx_buffs(struct idpf_hw *hw, struct idpf_ctlq_info *cq,
+ 			/* Wrap to end of end ring since current ntp is 0 */
+ 			cq->next_to_post = cq->ring_size - 1;
+ 
++		dma_wmb();
++
+ 		wr32(hw, cq->reg.tail, cq->next_to_post);
+ 	}
+ 
+@@ -546,11 +548,6 @@ int idpf_ctlq_recv(struct idpf_ctlq_info *cq, u16 *num_q_msg,
+ 	int err = 0;
+ 	u16 i;
+ 
+-	if (*num_q_msg == 0)
+-		return 0;
+-	else if (*num_q_msg > cq->ring_size)
+-		return -EBADR;
+-
+ 	/* take the lock before we start messing with the ring */
+ 	mutex_lock(&cq->cq_lock);
+ 
+-- 
+2.48.1.262.g85cc9f2d1e-goog
+
